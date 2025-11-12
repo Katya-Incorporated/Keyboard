@@ -209,7 +209,7 @@ class SimpleKeyboardIME : InputMethodService(), OnKeyboardActionListener, Shared
                         keyboardMode = KEYBOARD_SYMBOLS
                         R.xml.keys_symbols
                     }
-                    keyboard = MyKeyboard(this, keyboardXml, enterKeyType)
+                    keyboard = constructKeyboard(keyboardXml, enterKeyType, keyboardMode)
                     keyboardView!!.setKeyboard(keyboard!!)
                 }
                 keyboardView!!.invalidateAllKeys()
@@ -234,7 +234,7 @@ class SimpleKeyboardIME : InputMethodService(), OnKeyboardActionListener, Shared
                     R.xml.keys_symbols
                 }
 
-                keyboard = MyKeyboard(this, keyboardXML, enterKeyType)
+                keyboard = constructKeyboard(keyboardXML, enterKeyType, keyboardMode)
                 keyboardView!!.setKeyboard(keyboard!!)
             }
 
@@ -247,7 +247,7 @@ class SimpleKeyboardIME : InputMethodService(), OnKeyboardActionListener, Shared
                     getKeyboardLayoutXML()
                 }
 
-                keyboard = MyKeyboard(this, keyboardXml, enterKeyType)
+                keyboard = constructKeyboard(keyboardXml, enterKeyType, keyboardMode)
                 keyboardView!!.setKeyboard(keyboard!!)
             }
 
@@ -337,7 +337,7 @@ class SimpleKeyboardIME : InputMethodService(), OnKeyboardActionListener, Shared
             // TODO: Change keyboardMode to enum class
             keyboardMode = KEYBOARD_LETTERS
 
-            keyboard = MyKeyboard(this, getKeyboardLayoutXML(), enterKeyType)
+            keyboard = constructKeyboard(getKeyboardLayoutXML(), enterKeyType, keyboardMode)
 
             val editorInfo = currentInputEditorInfo
             if (editorInfo != null && editorInfo.inputType != TYPE_NULL && keyboard?.mShiftState != ShiftState.ON_PERMANENT) {
@@ -378,32 +378,29 @@ class SimpleKeyboardIME : InputMethodService(), OnKeyboardActionListener, Shared
     }
 
     private fun createNewKeyboard(): MyKeyboard {
-        val keyboardXml = when (inputTypeClass) {
+        val keyboardXml: Int
+        when (inputTypeClass) {
             TYPE_CLASS_NUMBER -> {
                 keyboardMode = KEYBOARD_NUMBERS
-                R.xml.keys_numbers
+                keyboardXml = R.xml.keys_numbers
             }
 
             TYPE_CLASS_PHONE -> {
                 keyboardMode = KEYBOARD_PHONE
-                R.xml.keys_phone
+                keyboardXml = R.xml.keys_phone
             }
 
             TYPE_CLASS_DATETIME -> {
                 keyboardMode = KEYBOARD_SYMBOLS
-                R.xml.keys_symbols
+                keyboardXml = R.xml.keys_symbols
             }
 
             else -> {
                 keyboardMode = KEYBOARD_LETTERS
-                getKeyboardLayoutXML()
+                keyboardXml = getKeyboardLayoutXML()
             }
         }
-        return MyKeyboard(
-            context = this,
-            xmlLayoutResId = keyboardXml,
-            enterKeyType = enterKeyType,
-        )
+        return constructKeyboard(keyboardXml, enterKeyType, keyboardMode)
     }
 
     override fun onUpdateSelection(oldSelStart: Int, oldSelEnd: Int, newSelStart: Int, newSelEnd: Int, candidatesStart: Int, candidatesEnd: Int) {
@@ -581,5 +578,36 @@ class SimpleKeyboardIME : InputMethodService(), OnKeyboardActionListener, Shared
         this.recycle()
 
         return Icon.createWithData(byteArray, 0, byteArray.size)
+    }
+
+    private fun adjustForEmojiButton(keyboard: MyKeyboard, mode: Int): MyKeyboard {
+        if (!config.showEmojiKey && mode == KEYBOARD_LETTERS) {
+            keyboard.mKeys?.let { keys ->
+                val emojiKeyIndex = keys.indexOfFirst { it.code == MyKeyboard.KEYCODE_EMOJI }
+                val spaceKeyIndex = keys.indexOfFirst { it.code == MyKeyboard.KEYCODE_SPACE }
+
+                if (emojiKeyIndex != -1 && spaceKeyIndex != -1) {
+                    val emojiKey = keys[emojiKeyIndex]
+                    val spaceKey = keys[spaceKeyIndex]
+
+                    spaceKey.width += emojiKey.width + emojiKey.gap
+                    spaceKey.x = emojiKey.x
+
+                    val mutableKeys = keys.toMutableList()
+                    mutableKeys.removeAt(emojiKeyIndex)
+                    keyboard.mKeys = mutableKeys
+                }
+            }
+        }
+        return keyboard
+    }
+
+    private fun constructKeyboard(xmlLayoutResId: Int, enterKeyType: Int, mode: Int): MyKeyboard {
+        val newKeyboard = MyKeyboard(
+            context = this,
+            xmlLayoutResId = xmlLayoutResId,
+            enterKeyType = enterKeyType
+        )
+        return adjustForEmojiButton(newKeyboard, mode)
     }
 }
